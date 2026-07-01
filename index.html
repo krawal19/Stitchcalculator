@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Realistic 3D Crochet Swatch Visualizer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        /* ---------- base reset (replaces Tailwind preflight) ---------- */
+        *, *::before, *::after { box-sizing: border-box; }
+        body {
+            margin: 0; overflow: hidden; background-color: #e9e6df;
+            font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        h1, h2, p { margin: 0; }
+        button { background: transparent; border: none; cursor: pointer; font: inherit; color: inherit; }
+        input, select, textarea { font: inherit; color: inherit; }
+
+        /* ---------- minimal utility classes (replaces the Tailwind CDN) ---------- */
+        .block { display: block; }
+        .flex { display: flex; }
+        .grid { display: grid; }
+        .items-center { align-items: center; }
+        .justify-between { justify-content: space-between; }
+        .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .gap-1 { gap: 0.25rem; }
+        .gap-2 { gap: 0.5rem; }
+        .space-y-4 > * + * { margin-top: 1rem; }
+        .space-y-3 > * + * { margin-top: 0.75rem; }
+        .space-y-2 > * + * { margin-top: 0.5rem; }
+        .space-x-2 > * + * { margin-left: 0.5rem; }
+        .w-full { width: 100%; }
+        .h-10 { height: 2.5rem; }
+        .w-4 { width: 1rem; }
+        .h-4 { height: 1rem; }
+        .p-5 { padding: 1.25rem; }
+        .p-2 { padding: 0.5rem; }
+        .p-1 { padding: 0.25rem; }
+        .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+        .px-1 { padding-left: 0.25rem; padding-right: 0.25rem; }
+        .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+        .py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+        .pt-2 { padding-top: 0.5rem; }
+        .pb-2 { padding-bottom: 0.5rem; }
+        .mt-1 { margin-top: 0.25rem; }
+        .mt-2 { margin-top: 0.5rem; }
+        .mt-3 { margin-top: 0.75rem; }
+        .mb-1 { margin-bottom: 0.25rem; }
+        .border { border: 1px solid #e5e7eb; }
+        .border-t { border-top: 1px solid #e5e7eb; }
+        .border-b { border-bottom: 1px solid #e5e7eb; }
+        .rounded { border-radius: 0.25rem; }
+        .text-xl { font-size: 1.25rem; line-height: 1.75rem; }
+        .text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+        .text-xs { font-size: 0.75rem; line-height: 1rem; }
+        .text-\[10px\] { font-size: 10px; }
+        .font-bold { font-weight: 700; }
+        .font-semibold { font-weight: 600; }
+        .font-medium { font-weight: 500; }
+        .leading-tight { line-height: 1.25; }
+        .uppercase { text-transform: uppercase; }
+        .tracking-wider { letter-spacing: 0.05em; }
+        .text-white { color: #ffffff; }
+        .text-gray-800 { color: #1f2937; }
+        .text-gray-700 { color: #374151; }
+        .text-gray-500 { color: #6b7280; }
+        .text-gray-400 { color: #9ca3af; }
+        .text-blue-600 { color: #2563eb; }
+        .bg-gray-50 { background-color: #f9fafb; }
+        .bg-blue-600 { background-color: #2563eb; }
+        .transition { transition: all 0.15s ease; }
+        .hover\:bg-gray-100:hover { background-color: #f3f4f6; }
+        .hover\:bg-blue-50:hover { background-color: #eff6ff; }
+        .hover\:bg-blue-700:hover { background-color: #1d4ed8; }
+        .hover\:border-blue-400:hover { border-color: #60a5fa; }
+        /* checkboxes: the text-* color classes are inert on inputs, so color them properly */
+        #showGrid { accent-color: #2563eb; }
+        #showGauge { accent-color: #ea580c; }
+        #autoSpin { accent-color: #059669; }
+
+        /* ---------- app styles ---------- */
+        #canvas-container { width: 100%; height: 100vh; cursor: grab; touch-action: none; }
+        #canvas-container:active { cursor: grabbing; }
+        .controls, .controls * { -webkit-tap-highlight-color: rgba(37,99,235,0.18); }
+        .controls button, .controls select, .controls input { min-height: 40px; }
+        .controls {
+            position: absolute; top: 20px; left: 20px;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(6px);
+            padding: 20px; border-radius: 14px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+            max-width: 320px;
+            z-index: 10;
+            max-height: 92vh;
+            overflow-y: auto;
+        }
+        .controls::-webkit-scrollbar { width: 6px; }
+        .controls::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .hint {
+            position: absolute; bottom: 16px; right: 18px;
+            font-family: ui-monospace, monospace; font-size: 11px;
+            color: #6b7280; background: rgba(255,255,255,0.7);
+            padding: 6px 10px; border-radius: 8px; z-index: 10;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls space-y-4 p-5">
+        <div class="flex items-center justify-between border-b pb-2">
+            <h1 class="text-xl font-bold text-gray-800">Stitch Calculator</h1>
+            <button id="togglePanel" class="text-xs font-semibold text-gray-500 px-2 py-1 rounded border hover:bg-gray-100">Hide</button>
+        </div>
+
+        <div id="ctlBody" class="space-y-4">
+
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">View</label>
+            <div class="grid grid-cols-4 gap-1">
+                <button data-view="threeD" class="viewBtn text-xs py-2 rounded border bg-gray-50 hover:bg-blue-50 hover:border-blue-400">3D</button>
+                <button data-view="front" class="viewBtn text-xs py-2 rounded border bg-gray-50 hover:bg-blue-50 hover:border-blue-400">Front</button>
+                <button data-view="top" class="viewBtn text-xs py-2 rounded border bg-gray-50 hover:bg-blue-50 hover:border-blue-400">Top</button>
+                <button data-view="side" class="viewBtn text-xs py-2 rounded border bg-gray-50 hover:bg-blue-50 hover:border-blue-400">Side</button>
+            </div>
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-gray-700">Stitch Type</label>
+            <select id="stitchType" class="w-full mt-1 p-2 border rounded">
+                <option value="sc">Single Crochet (sc)</option>
+                <option value="hdc">Half Double Crochet (hdc)</option>
+                <option value="dc" selected>Double Crochet (dc)</option>
+                <option value="tr">Treble Crochet (tr)</option>
+            </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Cols (Stitches)</label>
+                <input type="number" id="cols" value="12" min="1" max="60" class="w-full mt-1 p-2 border rounded text-sm">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Rows</label>
+                <input type="number" id="rows" value="8" min="1" max="60" class="w-full mt-1 p-2 border rounded text-sm">
+            </div>
+        </div>
+
+        <div class="pt-2 border-t">
+            <label class="block text-sm font-medium text-gray-700 font-bold">Hook & Tension</label>
+            <div class="mt-2">
+                <label class="block text-xs font-medium text-gray-500">Hook Size (mm)</label>
+                <select id="hookSize" class="w-full mt-1 p-2 border rounded text-sm">
+                    <option value="2.25">2.25 mm (B-1)</option>
+                    <option value="3.5">3.5 mm (E-4)</option>
+                    <option value="4.0">4.0 mm (G-6)</option>
+                    <option value="5.0" selected>5.0 mm (H-8)</option>
+                    <option value="6.0">6.0 mm (J-10)</option>
+                    <option value="8.0">8.0 mm (L-11)</option>
+                    <option value="10.0">10.0 mm (N/P-15)</option>
+                </select>
+            </div>
+            <div class="mt-3">
+                <div class="flex justify-between items-center">
+                    <label class="block text-xs font-medium text-gray-500">Personal Tension</label>
+                    <span id="tensionVal" class="text-xs font-bold text-blue-600">Level 0 (Neutral)</span>
+                </div>
+                <input type="range" id="tension" min="-3" max="3" step="1" value="0" class="w-full mt-1">
+                <div class="flex justify-between text-[10px] text-gray-400 font-medium px-1">
+                    <span>-3 (Tight)</span>
+                    <span>0</span>
+                    <span>+3 (Loose)</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="pt-2 border-t">
+            <label class="block text-sm font-medium text-gray-700">Yarn Weight (CYC Standard)</label>
+            <select id="yarnWeight" class="w-full mt-1 p-2 border rounded font-medium text-sm">
+                <option value="0.06">1 - Super Fine (Fingering)</option>
+                <option value="0.10">2 - Fine (Sport)</option>
+                <option value="0.14">3 - Light (DK)</option>
+                <option value="0.18" selected>4 - Medium (Worsted)</option>
+                <option value="0.25">5 - Bulky (Chunky)</option>
+                <option value="0.35">6 - Super Bulky</option>
+                <option value="0.50">7 - Jumbo</option>
+            </select>
+            <p id="weightDesc" class="text-[10px] text-gray-500 mt-1 leading-tight">Standard medium weight yarn.</p>
+        </div>
+
+        <div class="pt-2 border-t space-y-3">
+            <h2 class="text-xs font-bold text-gray-500 uppercase tracking-wider">Gauge Tool Settings</h2>
+            <div class="flex items-center justify-between">
+                <label class="text-sm font-medium text-gray-700">Unit</label>
+                <select id="gaugeUnit" class="p-1 border rounded text-xs">
+                    <option value="cm">cm</option>
+                    <option value="in">inches</option>
+                </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <input type="number" id="gaugeWidthInput" value="10" class="w-full p-2 border rounded text-xs">
+                <input type="number" id="gaugeHeightInput" value="10" class="w-full p-2 border rounded text-xs">
+            </div>
+            <div class="space-y-2">
+                <div class="flex items-center space-x-2">
+                    <input type="checkbox" id="showGrid" class="w-4 h-4 text-blue-600">
+                    <label class="text-sm text-gray-700">Show Ruler Grid</label>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <input type="checkbox" id="showGauge" class="w-4 h-4 text-orange-600">
+                    <label class="text-sm text-gray-700">Show Gauge Box</label>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <input type="checkbox" id="autoSpin" class="w-4 h-4 text-emerald-600">
+                    <label class="text-sm text-gray-700">Gentle auto-spin</label>
+                </div>
+            </div>
+        </div>
+
+        <div class="pt-2 border-t">
+            <label class="block text-sm font-medium text-gray-700">Yarn Color</label>
+            <input type="color" id="yarnColor" value="#4dabf7" class="w-full h-10 p-1 border rounded mt-1">
+        </div>
+
+        <button id="generateBtn" class="w-full bg-blue-600 text-white py-2 rounded font-bold hover:bg-blue-700 transition">
+            Update Swatch
+        </button>
+
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+    <div class="hint">drag to rotate · scroll to zoom</div>
+
+    <script>
+        let scene, camera, renderer, swatchGroup, gridGroup, gaugeGroup;
+        let keyLight, yarnMaterial, yarnBumpTex;
+        let swatchMesh = null;
+        let viewTarget = null;
+        let isMouseDown = false;
+        let mouseX = 0, mouseY = 0;
+
+        const weightDescriptions = {
+            "0.06": "Very thin yarn for delicate items like lace.",
+            "0.10": "Fine yarn often used for baby clothes.",
+            "0.14": "Lightweight yarn perfect for light sweaters.",
+            "0.18": "Standard medium weight yarn.",
+            "0.25": "Thick yarn that works up quickly.",
+            "0.35": "Very thick yarn for quick chunky items.",
+            "0.50": "The thickest yarn category; extremely dense fabric."
+        };
+
+        const tensionLevels = {
+            "-3": { multiplier: 0.70, label: "Extremely Tight" },
+            "-2": { multiplier: 0.80, label: "Very Tight" },
+            "-1": { multiplier: 0.90, label: "Firm/Tight" },
+            "0":  { multiplier: 1.00, label: "Neutral (Standard)" },
+            "1":  { multiplier: 1.10, label: "Relaxed" },
+            "2":  { multiplier: 1.20, label: "Loose" },
+            "3":  { multiplier: 1.30, label: "Very Loose" }
+        };
+
+        // ---------- Yarn fibre / ply texture (procedural bump map) ----------
+        function createYarnBumpTexture() {
+            const c = document.createElement('canvas');
+            c.width = 128; c.height = 128;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#808080';
+            ctx.fillRect(0, 0, 128, 128);
+            try { ctx.filter = 'blur(1.2px)'; } catch (e) {}
+            // diagonal plied ridges (barber-pole twist) + fine fibre noise
+            for (let i = -160; i < 200; i += 11) {
+                ctx.strokeStyle = '#d8d8d8';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(i, 0); ctx.lineTo(i + 128, 128);
+                ctx.stroke();
+                ctx.strokeStyle = '#4a4a4a';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(i + 5.5, 0); ctx.lineTo(i + 5.5 + 128, 128);
+                ctx.stroke();
+            }
+            try { ctx.filter = 'none'; } catch (e) {}
+            // sprinkle of soft fibre dots so the surface looks fuzzy, not plastic
+            for (let k = 0; k < 380; k++) {
+                const x = Math.random() * 128, y = Math.random() * 128;
+                const g = 90 + Math.random() * 110;
+                ctx.fillStyle = `rgba(${g},${g},${g},0.28)`;
+                ctx.beginPath();
+                ctx.arc(x, y, Math.random() * 1.6 + 0.4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(2.0, 5.0);
+            return tex;
+        }
+
+        function init() {
+            // Bind the UI first, so the panel responds even if the 3D view can't start.
+            setupControlListeners();
+
+            try {
+                scene = new THREE.Scene();
+                scene.background = new THREE.Color(0xe9e6df);
+                scene.fog = new THREE.Fog(0xe9e6df, 45, 95);
+
+                camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+                camera.position.set(0, 3, 22);
+
+                renderer = new THREE.WebGLRenderer({ antialias: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                renderer.shadowMap.enabled = true;
+                renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                renderer.outputEncoding = THREE.sRGBEncoding;
+                document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+                scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b2a6, 0.65));
+                scene.add(new THREE.AmbientLight(0xffffff, 0.22));
+
+                keyLight = new THREE.DirectionalLight(0xfff6ea, 1.05);
+                keyLight.position.set(-14, 20, 18);
+                keyLight.castShadow = true;
+                keyLight.shadow.mapSize.set(2048, 2048);
+                keyLight.shadow.radius = 4;
+                keyLight.shadow.bias = -0.0006;
+                keyLight.shadow.normalBias = 0.04;
+                keyLight.shadow.camera.near = 1;
+                keyLight.shadow.camera.far = 80;
+                scene.add(keyLight);
+                scene.add(keyLight.target);
+
+                const fill = new THREE.DirectionalLight(0xdfe8ff, 0.3);
+                fill.position.set(12, 6, 10);
+                scene.add(fill);
+
+                const rim = new THREE.DirectionalLight(0xffffff, 0.25);
+                rim.position.set(0, 4, -16);
+                scene.add(rim);
+
+                yarnBumpTex = createYarnBumpTexture();
+                yarnMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x4dabf7, roughness: 0.86, metalness: 0.0,
+                    bumpMap: yarnBumpTex, bumpScale: 0.02, emissive: 0x000000,
+                    side: THREE.FrontSide
+                });
+
+                swatchGroup = new THREE.Group(); scene.add(swatchGroup);
+                gridGroup = new THREE.Group(); scene.add(gridGroup);
+                gaugeGroup = new THREE.Group(); scene.add(gaugeGroup);
+
+                setupCanvasControls(renderer.domElement);
+                generateSwatch();
+                animate();
+                window.addEventListener('resize', onResize);
+            } catch (err) {
+                showFatal(err);
+            }
+        }
+
+        function showFatal(err) {
+            const d = document.createElement('div');
+            d.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:ui-monospace,monospace;color:#374151;';
+            const msg = (err && err.message) ? err.message : String(err);
+            d.innerHTML = '<div style="max-width:340px;background:#fff;padding:20px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.12)"><b>The 3D view couldn\'t start.</b><br><br>This usually means WebGL is blocked in the current preview. Open this file in a mobile or desktop browser (Safari / Chrome) and it will run.<br><br><span style="font-size:11px;color:#9ca3af">' + msg + '</span></div>';
+            document.body.appendChild(d);
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function createTextLabel(text, size = 40, color = '#4b5563') {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 128; canvas.height = 128;
+            ctx.font = `Bold ${size}px monospace`;
+            ctx.fillStyle = color;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 64, 64);
+            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas) }));
+            sprite.scale.set(1.2, 1.2, 1);
+            return sprite;
+        }
+
+        // =====================================================================
+        //  REALISTIC STITCH GEOMETRY
+        //  A crochet stitch reads as: a braided "V" chain on top, vertical
+        //  posts, and (for dc/tr) diagonal yarn-over wraps across the post.
+        //  Everything is built from tubes following real yarn paths, then
+        //  merged into one mesh for speed and clean self-shadowing.
+        // =====================================================================
+
+        function tube(points, radius, tubular, radial, closed) {
+            const curve = new THREE.CatmullRomCurve3(points, !!closed);
+            return new THREE.TubeGeometry(curve, tubular, radius, radial, !!closed);
+        }
+
+        // One "chain link": a slanted yarn loop. Tiled side-by-side with
+        // alternating slant, these form the braided top edge / foundation chain.
+        function buildChainLink(cx, cy, w, ry, rad, slant) {
+            const rx = w * 0.62;
+            const N = 26;
+            const pts = [];
+            const cosT = Math.cos(slant), sinT = Math.sin(slant);
+            for (let i = 0; i < N; i++) {
+                const a = (i / N) * Math.PI * 2;
+                const ex = Math.cos(a) * rx;
+                const ey = Math.sin(a) * ry;
+                const rxp = ex * cosT - ey * sinT;
+                const ryp = ex * sinT + ey * cosT;
+                const ez = Math.sin(a) * ry * 0.85 + rad * 0.6; // in/out weave + sit proud
+                pts.push(new THREE.Vector3(cx + rxp, cy + ryp, ez));
+            }
+            return [tube(pts, rad, N + 2, 6, true)];
+        }
+
+        // The posts + diagonal wraps that fill the body of one stitch.
+        function buildPostBody(type, x, yB, yT, w, rad) {
+            const geoms = [];
+            const top = yT - rad * 1.1;
+            const bot = yB + rad * 1.1;
+            const mid = (top + bot) / 2;
+            const pwOff = w * 0.34;
+            const zBow = rad * 1.3;
+            const wrapCounts = { sc: 0, hdc: 1, dc: 2, tr: 3 };
+            const nWrap = wrapCounts[type] || 0;
+
+            // left & right post columns, gently bowed toward viewer
+            geoms.push(tube([
+                new THREE.Vector3(x - pwOff * 0.85, bot, zBow * 0.2),
+                new THREE.Vector3(x - pwOff,        mid, zBow),
+                new THREE.Vector3(x - pwOff * 0.7,  top, zBow * 0.2)
+            ], rad, 10, 6, false));
+            geoms.push(tube([
+                new THREE.Vector3(x + pwOff * 0.85, bot, zBow * 0.2),
+                new THREE.Vector3(x + pwOff,        mid, zBow),
+                new THREE.Vector3(x + pwOff * 0.7,  top, zBow * 0.2)
+            ], rad, 10, 6, false));
+
+            if (type === 'hdc') {
+                // hdc's signature: a near-horizontal "third loop" bar sitting at the
+                // front, just under the top V — not a diagonal mid-post wrap.
+                const wy = top - (top - bot) * 0.16;
+                geoms.push(tube([
+                    new THREE.Vector3(x - pwOff * 1.2, wy, zBow * 1.5),
+                    new THREE.Vector3(x,               wy + (top - bot) * 0.015, zBow * 2.1),
+                    new THREE.Vector3(x + pwOff * 1.2, wy, zBow * 1.5)
+                ], rad * 0.95, 12, 6, false));
+            } else {
+                // diagonal yarn-over wraps crossing the post (dc / tr signature)
+                for (let i = 0; i < nWrap; i++) {
+                    const f = (i + 1) / (nWrap + 1);
+                    const wy = bot + (top - bot) * f;
+                    const dy = (top - bot) * 0.13;
+                    geoms.push(tube([
+                        new THREE.Vector3(x - pwOff * 1.25, wy - dy, zBow * 1.1),
+                        new THREE.Vector3(x,                wy,      zBow * 2.05),
+                        new THREE.Vector3(x + pwOff * 1.25, wy + dy, zBow * 1.1)
+                    ], rad * 0.92, 12, 6, false));
+                }
+            }
+            return geoms;
+        }
+
+        // Merge many indexed BufferGeometries (sharing one material) into one.
+        function mergeAll(geoms) {
+            let pc = 0, ic = 0;
+            for (const g of geoms) { pc += g.attributes.position.count; ic += g.index.count; }
+            const pos = new Float32Array(pc * 3);
+            const nor = new Float32Array(pc * 3);
+            const uv  = new Float32Array(pc * 2);
+            const idx = new Uint32Array(ic);
+            let po = 0, no = 0, uo = 0, io = 0, vo = 0;
+            for (const g of geoms) {
+                pos.set(g.attributes.position.array, po);
+                nor.set(g.attributes.normal.array, no);
+                uv.set(g.attributes.uv.array, uo);
+                const ix = g.index.array;
+                for (let k = 0; k < ix.length; k++) idx[io++] = ix[k] + vo;
+                vo += g.attributes.position.count;
+                po += g.attributes.position.array.length;
+                no += g.attributes.normal.array.length;
+                uo += g.attributes.uv.array.length;
+                g.dispose();
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+            geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+            geo.setIndex(new THREE.BufferAttribute(idx, 1));
+            return geo;
+        }
+
+        function generateSwatch() {
+            if (!renderer) return;
+            // clear previous
+            if (swatchMesh) {
+                swatchGroup.remove(swatchMesh);
+                swatchMesh.geometry.dispose();
+                swatchMesh = null;
+            }
+            while (swatchGroup.children.length > 0) { swatchGroup.remove(swatchGroup.children[0]); }
+
+            const rows = Math.max(1, parseInt(document.getElementById('rows').value) || 1);
+            const cols = Math.max(1, parseInt(document.getElementById('cols').value) || 1);
+            const type = document.getElementById('stitchType').value;
+            const yarnThick = parseFloat(document.getElementById('yarnWeight').value);
+            const hookSize = parseFloat(document.getElementById('hookSize').value);
+            const level = document.getElementById('tension').value;
+            const tensionMultiplier = tensionLevels[level].multiplier;
+            const color = document.getElementById('yarnColor').value;
+
+            yarnMaterial.color.set(color);
+
+            const totalScale = (hookSize / 5.0) * tensionMultiplier;
+            const stitchW = 1.0 * totalScale;
+            const stitchHeights = { sc: 0.95, hdc: 1.25, dc: 1.8, tr: 2.8 };
+            const stitchH = (stitchHeights[type] || 1.8) * totalScale;
+
+            // yarn tube radius: scales with stitch size AND yarn weight
+            const rad = stitchW * (0.11 + yarnThick * 0.36);
+            const linkRy = stitchH * 0.24;
+
+            const offsetX = (cols * stitchW) / 2;
+            const offsetY = (rows * stitchH) / 2;
+
+            const all = [];
+
+            for (let r = 0; r < rows; r++) {
+                const yB = (r * stitchH) - offsetY;
+                const yT = yB + stitchH;
+                for (let c = 0; c < cols; c++) {
+                    const x = (c * stitchW) - offsetX + (stitchW / 2);
+                    const slant = ((r + c) % 2 === 0) ? 0.36 : -0.36;
+
+                    // body (posts + wraps)
+                    buildPostBody(type, x, yB, yT, stitchW, rad).forEach(g => all.push(g));
+                    // top chain link (the V braid the next row hooks into)
+                    buildChainLink(x, yT, stitchW, linkRy, rad, slant).forEach(g => all.push(g));
+                    // foundation chain on the very first row
+                    if (r === 0) {
+                        const fSlant = (c % 2 === 0) ? -0.34 : 0.34;
+                        buildChainLink(x, yB, stitchW, linkRy * 0.9, rad, fSlant).forEach(g => all.push(g));
+                    }
+                }
+            }
+
+            const merged = mergeAll(all);
+            swatchMesh = new THREE.Mesh(merged, yarnMaterial);
+            swatchMesh.castShadow = true;
+            swatchMesh.receiveShadow = true;
+            swatchGroup.add(swatchMesh);
+
+            // tune the bump tiling to the yarn scale so the twist reads correctly
+            yarnBumpTex.repeat.set(1.6, Math.max(2, 0.9 / Math.max(rad, 0.05)));
+
+            // fit the shadow camera to the swatch's bounding sphere (rotation-safe)
+            const fullW = cols * stitchW, fullH = rows * stitchH;
+            const rSphere = 0.5 * Math.sqrt(fullW * fullW + fullH * fullH) + 3;
+            const sc = keyLight.shadow.camera;
+            sc.left = -rSphere; sc.right = rSphere;
+            sc.top = rSphere; sc.bottom = -rSphere;
+            sc.far = 80 + rSphere;
+            sc.updateProjectionMatrix();
+
+            createGrid(cols * stitchW, rows * stitchH, rows, cols, stitchH, stitchW);
+            createGaugeBox();
+        }
+
+        function createGaugeBox() {
+            while (gaugeGroup.children.length > 0) { gaugeGroup.remove(gaugeGroup.children[0]); }
+            if (!document.getElementById('showGauge').checked) return;
+            const unit = document.getElementById('gaugeUnit').value;
+            const inW = parseFloat(document.getElementById('gaugeWidthInput').value) || 10;
+            const inH = parseFloat(document.getElementById('gaugeHeightInput').value) || 10;
+            const scale = unit === 'in' ? 2.54 : 1.0;
+            const fw = inW * scale, fh = inH * scale;
+            const plane = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), new THREE.MeshBasicMaterial({ color: 0x6b7280, transparent: true, opacity: 0.15, side: THREE.DoubleSide }));
+            plane.position.z = 2.5; gaugeGroup.add(plane);
+            const line = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(fw, fh)), new THREE.LineBasicMaterial({ color: 0xea580c }));
+            line.position.z = 2.6; gaugeGroup.add(line);
+            const lb = createTextLabel(`${inW}${unit === 'in' ? '"' : 'cm'}`, 35, "#ea580c");
+            lb.position.set(0, -fh / 2 - 1, 2.7); gaugeGroup.add(lb);
+        }
+
+        function createGrid(w, h, rows, cols, sh, sw) {
+            while (gridGroup.children.length > 0) { gridGroup.remove(gridGroup.children[0]); }
+            if (!document.getElementById('showGrid').checked) return;
+            const mat = new THREE.LineBasicMaterial({ color: 0x9ca3af, transparent: true, opacity: 0.3 });
+            const sx = -w / 2, sy = -h / 2;
+            for (let i = 0; i <= rows; i++) {
+                const yp = sy + (i * sh);
+                const pts = [new THREE.Vector3(sx - 0.5, yp, 0), new THREE.Vector3(sx + w + 0.5, yp, 0)];
+                gridGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat));
+                if (i > 0 && i % 2 === 0) { const l = createTextLabel(i.toString(), 30); l.position.set(sx - 1.2, yp - sh / 2, 1); gridGroup.add(l); }
+            }
+            for (let i = 0; i <= cols; i++) {
+                const xp = sx + (i * sw);
+                const pts = [new THREE.Vector3(xp, sy - 0.5, 0), new THREE.Vector3(xp, sy + h + 0.5, 0)];
+                gridGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat));
+                if (i > 0 && i % 5 === 0) { const l = createTextLabel(i.toString(), 30); l.position.set(xp - sw / 2, sy - 1.2, 1); gridGroup.add(l); }
+            }
+        }
+
+        function setupControlListeners() {
+            const up = () => {
+                const val = document.getElementById('yarnWeight').value;
+                document.getElementById('weightDesc').innerText = weightDescriptions[val];
+                const level = document.getElementById('tension').value;
+                document.getElementById('tensionVal').innerText = `Level ${level > 0 ? '+' : ''}${level} (${tensionLevels[level].label})`;
+                generateSwatch();
+            };
+            document.getElementById('generateBtn').addEventListener('click', up);
+            ['showGrid', 'showGauge', 'gaugeUnit', 'yarnWeight', 'hookSize', 'stitchType', 'tension', 'yarnColor']
+                .forEach(id => document.getElementById(id).addEventListener('change', up));
+            ['gaugeWidthInput', 'gaugeHeightInput']
+                .forEach(id => document.getElementById(id).addEventListener('input', up));
+
+            document.querySelectorAll('.viewBtn').forEach(btn =>
+                btn.addEventListener('click', () => snapView(btn.dataset.view)));
+
+            const toggle = document.getElementById('togglePanel');
+            const body = document.getElementById('ctlBody');
+            toggle.addEventListener('click', () => {
+                const hidden = body.style.display === 'none';
+                body.style.display = hidden ? '' : 'none';
+                toggle.textContent = hidden ? 'Hide' : 'Show';
+            });
+        }
+
+        // Preset camera-facing angles (Euler radians on the swatch group).
+        const VIEWS = {
+            threeD: { x: -0.45, y: -0.6, z: 0 },
+            front:  { x: 0, y: 0, z: 0 },
+            top:    { x: Math.PI / 2, y: 0, z: 0 },
+            side:   { x: 0, y: Math.PI / 2, z: 0 }
+        };
+
+        // Pick the equivalent angle within ±180° so the snap takes the short way.
+        function wrapToward(current, target) {
+            let c = current;
+            while (target - c > Math.PI) c += 2 * Math.PI;
+            while (target - c < -Math.PI) c -= 2 * Math.PI;
+            return c;
+        }
+
+        function snapView(name) {
+            const t = VIEWS[name];
+            if (!t) return;
+            document.getElementById('autoSpin').checked = false; // a chosen view should hold still
+            swatchGroup.rotation.x = wrapToward(swatchGroup.rotation.x, t.x);
+            swatchGroup.rotation.y = wrapToward(swatchGroup.rotation.y, t.y);
+            swatchGroup.rotation.z = wrapToward(swatchGroup.rotation.z, t.z);
+            gridGroup.rotation.copy(swatchGroup.rotation);
+            gaugeGroup.rotation.copy(swatchGroup.rotation);
+            viewTarget = t;
+        }
+
+        function pinchDistance(pointers) {
+            const p = [...pointers.values()];
+            return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+        }
+
+        // Pointer Events handle mouse, touch, and pen uniformly, scoped to the
+        // canvas only — so the control panel's taps are never intercepted.
+        function setupCanvasControls(canvas) {
+            canvas.style.touchAction = 'none';
+            const pointers = new Map();
+            let pinchDist = 0;
+
+            canvas.addEventListener('pointerdown', (e) => {
+                try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+                pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (pointers.size === 1) { isMouseDown = true; mouseX = e.clientX; mouseY = e.clientY; }
+                else if (pointers.size === 2) { pinchDist = pinchDistance(pointers); }
+            });
+
+            canvas.addEventListener('pointermove', (e) => {
+                if (!pointers.has(e.pointerId)) return;
+                pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+                if (pointers.size >= 2) { // two fingers = pinch to zoom
+                    const d = pinchDistance(pointers);
+                    if (pinchDist > 0) {
+                        camera.position.z = Math.max(5, Math.min(100, camera.position.z + (pinchDist - d) * 0.05));
+                    }
+                    pinchDist = d;
+                    return;
+                }
+                if (!isMouseDown) return; // one finger / drag = rotate
+                swatchGroup.rotation.y += (e.clientX - mouseX) * 0.007;
+                swatchGroup.rotation.x += (e.clientY - mouseY) * 0.007;
+                gridGroup.rotation.copy(swatchGroup.rotation);
+                gaugeGroup.rotation.copy(swatchGroup.rotation);
+                mouseX = e.clientX; mouseY = e.clientY;
+            });
+
+            const release = (e) => {
+                pointers.delete(e.pointerId);
+                if (pointers.size < 2) pinchDist = 0;
+                if (pointers.size === 0) isMouseDown = false;
+            };
+            canvas.addEventListener('pointerup', release);
+            canvas.addEventListener('pointercancel', release);
+            canvas.addEventListener('pointerleave', release);
+
+            canvas.addEventListener('wheel', (e) => {
+                camera.position.z = Math.max(5, Math.min(100, camera.position.z + e.deltaY * 0.02));
+                e.preventDefault();
+            }, { passive: false });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (isMouseDown) viewTarget = null; // dragging cancels an in-progress snap
+
+            if (viewTarget) {
+                const r = swatchGroup.rotation;
+                r.x += (viewTarget.x - r.x) * 0.18;
+                r.y += (viewTarget.y - r.y) * 0.18;
+                r.z += (viewTarget.z - r.z) * 0.18;
+                if (Math.abs(viewTarget.x - r.x) < 0.001 &&
+                    Math.abs(viewTarget.y - r.y) < 0.001 &&
+                    Math.abs(viewTarget.z - r.z) < 0.001) {
+                    r.set(viewTarget.x, viewTarget.y, viewTarget.z);
+                    viewTarget = null;
+                }
+                gridGroup.rotation.copy(r);
+                gaugeGroup.rotation.copy(r);
+            } else if (document.getElementById('autoSpin').checked && !isMouseDown) {
+                swatchGroup.rotation.y += 0.0035;
+                gridGroup.rotation.copy(swatchGroup.rotation);
+                gaugeGroup.rotation.copy(swatchGroup.rotation);
+            }
+            renderer.render(scene, camera);
+        }
+        window.onload = init;
+    </script>
+</body>
+</html>
